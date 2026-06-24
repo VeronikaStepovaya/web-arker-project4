@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebAR – Маркер 2</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: #000;
+        }
+        #container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        #container video,
+        #container canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover;
+        }
+        #container canvas {
+            z-index: 2;
+        }
+        #container video {
+            z-index: 1;
+        }
+        .btn {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            background: #e84393;
+            color: #fff;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 30px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .btn.hidden {
+            display: none;
+        }
+        #status {
+            position: fixed;
+            bottom: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            color: #fff;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+            text-align: center;
+        }
+        .back-btn {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 10;
+            color: #fff;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 20px;
+            border-radius: 20px;
+            text-decoration: none;
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+        }
+        .label {
+            position: fixed;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            color: #e84393;
+            font-family: Arial, sans-serif;
+            font-size: 18px;
+            font-weight: bold;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 8px 20px;
+            border-radius: 20px;
+        }
+    </style>
+</head>
+<body>
+    <a href="index.html" class="back-btn">← Назад</a>
+    <div class="label">📌 Маркер 2</div>
+    <div id="status">⏳ Завантаження...</div>
+    <button class="btn" id="startBtn">📷 Запустити камеру</button>
+    <div id="container"></div>
+
+    <script src="https://unpkg.com/mind-ar@1.1.5/dist/mindar-image-three.prod.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const container = document.getElementById('container');
+            const status = document.getElementById('status');
+            const startBtn = document.getElementById('startBtn');
+            let started = false;
+
+            function waitForMindAR(callback, attempts = 0) {
+                if (window.MINDAR && window.MINDAR.IMAGE) {
+                    callback();
+                    return;
+                }
+                if (attempts > 30) {
+                    status.textContent = '❌ Помилка завантаження';
+                    return;
+                }
+                setTimeout(() => waitForMindAR(callback, attempts + 1), 200);
+            }
+
+            function startAR() {
+                const THREE = window.MINDAR.IMAGE.THREE;
+
+                // ВАЖЛИВО: використовуємо ТІЛЬКИ МАРКЕР 2
+                const mindar = new window.MINDAR.IMAGE.MindARThree({
+                    container: container,
+                    imageTargetSrc: 'marker2.mind',
+                });
+
+                const { renderer, scene, camera } = mindar;
+                const anchor = mindar.addAnchor(0);
+
+                anchor.onTargetFound = () => {
+                    status.textContent = '🎯 Маркер 2 знайдено!';
+                    status.style.color = '#2ed573';
+                };
+                anchor.onTargetLost = () => {
+                    status.textContent = '👀 Шукаю маркер 2...';
+                    status.style.color = '#feca57';
+                };
+
+                // Модель для маркера 2
+                const loader = new THREE.TextureLoader();
+                const sphere = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.25, 32, 32),
+                    new THREE.MeshBasicMaterial({
+                        map: loader.load('https://picsum.photos/seed/99/512/512')
+                    })
+                );
+                sphere.position.set(0, 0.25, 0);
+                anchor.group.add(sphere);
+
+                const ring = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.3, 0.04, 16, 32),
+                    new THREE.MeshBasicMaterial({
+                        color: 0xe84393,
+                        transparent: true,
+                        opacity: 0.3,
+                    })
+                );
+                ring.rotation.x = Math.PI / 2;
+                ring.position.set(0, 0.25, 0);
+                anchor.group.add(ring);
+
+                startBtn.addEventListener('click', async () => {
+                    if (started) return;
+                    startBtn.classList.add('hidden');
+                    status.textContent = '📷 Запуск камери...';
+
+                    try {
+                        await mindar.start();
+                        started = true;
+                        status.textContent = '🔍 Шукайте маркер 2';
+                        status.style.color = '#2ed573';
+                    } catch (err) {
+                        status.textContent = '❌ ' + err.message;
+                        status.style.color = '#ff4757';
+                        startBtn.classList.remove('hidden');
+                    }
+                });
+
+                const clock = new THREE.Clock();
+                renderer.setAnimationLoop(() => {
+                    const delta = clock.getDelta();
+                    const time = clock.getElapsedTime();
+
+                    const scale = 1 + 0.15 * Math.sin(time * 2);
+                    sphere.scale.set(scale, scale, scale);
+                    sphere.rotation.x += delta * 0.6;
+                    sphere.rotation.y += delta * 0.9;
+
+                    ring.rotation.z -= delta * 0.7;
+
+                    renderer.render(scene, camera);
+                });
+
+                status.textContent = '🖱️ Натисніть кнопку';
+                startBtn.classList.remove('hidden');
+            }
+
+            waitForMindAR(startAR);
+        });
+    </script>
+</body>
+</html>
