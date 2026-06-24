@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>WebAR – Два маркери з моделями</title>
+    <title>WebAR – Два маркери</title>
     <style>
         body {
             margin: 0;
@@ -36,7 +36,7 @@
             left: 50%;
             transform: translateX(-50%);
             z-index: 10;
-            background: #6c5ce7;
+            background: linear-gradient(135deg, #6c5ce7, #e84393);
             color: #fff;
             border: none;
             padding: 12px 30px;
@@ -60,13 +60,13 @@
             transform: translateX(-50%);
             z-index: 10;
             color: #fff;
-            background: rgba(0, 0, 0, 0.7);
+            background: rgba(0, 0, 0, 0.75);
             padding: 8px 20px;
             border-radius: 20px;
             font-family: Arial, sans-serif;
             font-size: 14px;
             text-align: center;
-            max-width: 80%;
+            max-width: 90%;
         }
         .back-btn {
             position: fixed;
@@ -82,10 +82,6 @@
             font-size: 14px;
             backdrop-filter: blur(4px);
             border: 1px solid rgba(255, 255, 255, 0.1);
-            transition: all 0.3s;
-        }
-        .back-btn:hover {
-            background: rgba(0, 0, 0, 0.7);
         }
         .marker-status {
             position: fixed;
@@ -95,13 +91,15 @@
             z-index: 10;
             color: #fff;
             font-size: 12px;
-            background: rgba(0, 0, 0, 0.5);
+            background: rgba(0, 0, 0, 0.6);
             padding: 6px 16px;
             border-radius: 20px;
             backdrop-filter: blur(4px);
             display: flex;
             gap: 20px;
             font-family: Arial, sans-serif;
+            flex-wrap: wrap;
+            justify-content: center;
         }
         .marker-status .found {
             color: #2ed573;
@@ -112,10 +110,12 @@
         .marker-status .waiting {
             color: #feca57;
         }
+        .marker-status .active {
+            color: #6c5ce7;
+        }
         @media (max-width: 600px) {
             #status {
                 font-size: 12px;
-                max-width: 90%;
                 bottom: 80px;
                 padding: 6px 16px;
             }
@@ -129,8 +129,6 @@
                 padding: 4px 12px;
                 top: 70px;
                 gap: 12px;
-                flex-wrap: wrap;
-                justify-content: center;
             }
         }
     </style>
@@ -149,7 +147,6 @@
 
     <div id="container"></div>
 
-    <!-- MindAR -->
     <script src="https://unpkg.com/mind-ar@1.1.5/dist/mindar-image-three.prod.js">
     </script>
 
@@ -163,16 +160,14 @@
             const marker2Status = document.getElementById('marker2Status');
 
             let started = false;
-            let anchor1, anchor2;
 
-            function updateMarkerStatus(id, statusText, className) {
+            function updateMarkerStatus(id, text, className) {
                 const el = id === 1 ? marker1Status : marker2Status;
                 const span = el.querySelector('span');
-                span.textContent = statusText;
+                span.textContent = text;
                 span.className = className;
             }
 
-            // Перевірка завантаження MindAR
             function waitForMindAR(callback, attempts = 0) {
                 if (window.MINDAR && window.MINDAR.IMAGE) {
                     console.log('✅ MindAR завантажено');
@@ -190,267 +185,228 @@
                 try {
                     const THREE = window.MINDAR.IMAGE.THREE;
 
-                    let markerPath = 'targets.mind'; // ОДИН файл для двох маркерів
+                    // ============================================================
+                    // ВАРІАНТ: ОКРЕМІ МАРКЕРИ
+                    // ============================================================
 
-                    // Перевіряємо наявність targets.mind (з обома маркерами)
-                    fetch('targets.mind', { method: 'HEAD' })
+                    // Створюємо MindAR з першим маркером
+                    const mindar = new window.MINDAR.IMAGE.MindARThree({
+                        container: container,
+                        imageTargetSrc: 'marker1.mind',
+                        maxTrack: 2,
+                    });
+
+                    const { renderer, scene, camera } = mindar;
+
+                    // --- ЯКІР 1: Маркер 1 ---
+                    const anchor1 = mindar.addAnchor(0);
+                    anchor1.onTargetFound = () => {
+                        updateMarkerStatus(1, '✅ знайдено!', 'found');
+                        console.log('🎯 Маркер 1 знайдено');
+                    };
+                    anchor1.onTargetLost = () => {
+                        updateMarkerStatus(1, '❌ втрачено', 'lost');
+                        console.log('👀 Маркер 1 втрачено');
+                    };
+
+                    // --- ЯКІР 2: Маркер 2 (додаємо окремо) ---
+                    // MindAR дозволяє додавати якорі динамічно
+                    let anchor2 = null;
+
+                    // Перевіряємо чи існує marker2.mind
+                    fetch('marker2.mind', { method: 'HEAD' })
                         .then(res => {
-                            if (!res.ok) throw new Error('Not found');
-                            console.log('✅ targets.mind знайдено');
-                            createScene(markerPath);
+                            if (res.ok) {
+                                console.log('✅ marker2.mind знайдено');
+                                // Додаємо другий маркер через метод addTarget
+                                mindar.addTarget('marker2.mind').then(() => {
+                                    anchor2 = mindar.addAnchor(1);
+                                    anchor2.onTargetFound = () => {
+                                        updateMarkerStatus(2, '✅ знайдено!', 'found');
+                                        console.log('🎯 Маркер 2 знайдено');
+                                    };
+                                    anchor2.onTargetLost = () => {
+                                        updateMarkerStatus(2, '❌ втрачено', 'lost');
+                                        console.log('👀 Маркер 2 втрачено');
+                                    };
+                                    // Додаємо модель для маркера 2
+                                    addMarker2Model(anchor2);
+                                    console.log('✅ Маркер 2 додано');
+                                }).catch(err => {
+                                    console.log('⚠️ Не вдалося додати marker2:', err);
+                                    updateMarkerStatus(2, '⚠️ не знайдено', 'lost');
+                                });
+                            } else {
+                                console.log('⚠️ marker2.mind відсутній');
+                                updateMarkerStatus(2, '⚠️ файл відсутній', 'lost');
+                            }
                         })
                         .catch(() => {
-                            // Якщо немає спільного файлу, пробуємо окремі
-                            status.textContent = '⚠️ Шукаю окремі маркери...';
-                            createSceneWithSeparateMarkers();
+                            console.log('⚠️ marker2.mind відсутній');
+                            updateMarkerStatus(2, '⚠️ файл відсутній', 'lost');
                         });
 
                     // ============================================================
-                    // ВАРІАНТ 1: ОДИН .mind ФАЙЛ ДЛЯ ДВОХ МАРКЕРІВ
+                    // МОДЕЛЬ ДЛЯ МАРКЕРА 1
                     // ============================================================
-                    function createScene(markerPath) {
-                        const mindar = new window.MINDAR.IMAGE.MindARThree({
-                            container: container,
-                            imageTargetSrc: markerPath,
-                            maxTrack: 2,
-                        });
-
-                        const { renderer, scene, camera } = mindar;
-
-                        // --- Якір 1: Маркер 1 ---
-                        anchor1 = mindar.addAnchor(0);
-                        anchor1.onTargetFound = () => {
-                            updateMarkerStatus(1, '✅ знайдено!', 'found');
-                        };
-                        anchor1.onTargetLost = () => {
-                            updateMarkerStatus(1, '❌ втрачено', 'lost');
-                        };
-
-                        // --- Якір 2: Маркер 2 ---
-                        anchor2 = mindar.addAnchor(1);
-                        anchor2.onTargetFound = () => {
-                            updateMarkerStatus(2, '✅ знайдено!', 'found');
-                        };
-                        anchor2.onTargetLost = () => {
-                            updateMarkerStatus(2, '❌ втрачено', 'lost');
-                        };
-
-                        // --- МОДЕЛЬ 1: Куб з текстурою для маркера 1 ---
-                        const loader = new THREE.TextureLoader();
-                        const cubeGeo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
-                        const cubeMat = new THREE.MeshBasicMaterial({
-                            map: loader.load('avatar.jpg',
-                                () => console.log('✅ Текстура 1 завантажена'),
-                                undefined,
-                                () => console.log('❌ Помилка текстури 1')
-                            )
-                        });
-                        const cube = new THREE.Mesh(cubeGeo, cubeMat);
-                        cube.position.set(0, 0.2, 0);
-                        anchor1.group.add(cube);
-
-                        // --- МОДЕЛЬ 2: Сфера з текстурою для маркера 2 ---
-                        const sphereGeo = new THREE.SphereGeometry(0.25, 32, 32);
-                        const sphereMat = new THREE.MeshBasicMaterial({
-                            map: loader.load('https://picsum.photos/seed/99/512/512',
-                                () => console.log('✅ Текстура 2 завантажена'),
-                                undefined,
-                                () => console.log('❌ Помилка текстури 2')
-                            )
-                        });
-                        const sphere = new THREE.Mesh(sphereGeo, sphereMat);
-                        sphere.position.set(0, 0.25, 0);
-                        anchor2.group.add(sphere);
-
-                        // Додаткове кільце для маркера 1
-                        const ringGeo = new THREE.TorusGeometry(0.3, 0.04, 16, 32);
-                        const ringMat = new THREE.MeshBasicMaterial({
-                            color: 0x6c5ce7,
-                            transparent: true,
-                            opacity: 0.3,
-                        });
-                        const ring = new THREE.Mesh(ringGeo, ringMat);
-                        ring.rotation.x = Math.PI / 2;
-                        ring.position.set(0, 0.2, 0);
-                        anchor1.group.add(ring);
-
-                        // Додаткове кільце для маркера 2
-                        const ring2Geo = new THREE.TorusGeometry(0.3, 0.04, 16, 32);
-                        const ring2Mat = new THREE.MeshBasicMaterial({
-                            color: 0xe84393,
-                            transparent: true,
-                            opacity: 0.3,
-                        });
-                        const ring2 = new THREE.Mesh(ring2Geo, ring2Mat);
-                        ring2.rotation.x = Math.PI / 2;
-                        ring2.position.set(0, 0.25, 0);
-                        anchor2.group.add(ring2);
-
-                        // ============================================================
-                        // ЗАПУСК КАМЕРИ
-                        // ============================================================
-                        startBtn.addEventListener('click', async () => {
-                            if (started) return;
-                            startBtn.classList.add('hidden');
-                            status.textContent = '📷 Запуск камери...';
-
-                            try {
-                                await mindar.start();
-                                started = true;
-                                status.textContent = '✅ Шукайте маркери 1 та 2 🔍';
-                                status.style.color = '#2ed573';
-                            } catch (err) {
-                                status.textContent = '❌ Помилка: ' + err.message;
-                                status.style.color = '#ff4757';
-                                startBtn.classList.remove('hidden');
-                            }
-                        });
-
-                        // ============================================================
-                        // АНІМАЦІЯ
-                        // ============================================================
-                        const clock = new THREE.Clock();
-
-                        renderer.setAnimationLoop(() => {
-                            const delta = clock.getDelta();
-                            const time = clock.getElapsedTime();
-
-                            // Маркер 1: куб обертається
-                            cube.rotation.x += delta * 0.8;
-                            cube.rotation.y += delta * 1.2;
-                            cube.position.y = 0.2 + Math.sin(time * 1.5) * 0.05;
-
-                            // Кільце 1 обертається
-                            ring.rotation.z += delta * 0.5;
-
-                            // Маркер 2: сфера пульсує
-                            const scale = 1 + 0.15 * Math.sin(time * 2);
-                            sphere.scale.set(scale, scale, scale);
-                            sphere.rotation.x += delta * 0.6;
-                            sphere.rotation.y += delta * 0.9;
-
-                            // Кільце 2 обертається
-                            ring2.rotation.z -= delta * 0.7;
-
-                            renderer.render(scene, camera);
-                        });
-
-                        status.textContent = '🖱️ Натисніть кнопку';
-                        startBtn.classList.remove('hidden');
-                    }
-
-                    // ============================================================
-                    // ВАРІАНТ 2: ОКРЕМІ .mind ФАЙЛИ ДЛЯ КОЖНОГО МАРКЕРА
-                    // ============================================================
-                    function createSceneWithSeparateMarkers() {
-                        status.textContent = '🔄 Створення з окремими маркерами...';
-
-                        // Для спрощення використовуємо готові маркери з інтернету
-                        const marker1Url = 'https://raw.githubusercontent.com/hiukim/mind-ar-js/master/examples/image-tracking/assets/band-example/raccoon.mind';
-                        const marker2Url = 'https://raw.githubusercontent.com/hiukim/mind-ar-js/master/examples/image-tracking/assets/band-example/bear.mind';
-
-                        const mindar = new window.MINDAR.IMAGE.MindARThree({
-                            container: container,
-                            imageTargetSrc: marker1Url,
-                            maxTrack: 2,
-                        });
-
-                        // Додаємо другий маркер вручну
-                        // (спрощена версія — просто створюємо сцену з одним маркером)
-                        status.textContent = '⚠️ Використовується резервний маркер raccoon';
-                        createSimpleScene(mindar);
-                    }
-
-                    // Спрощена сцена з одним маркером (резерв)
-                    function createSimpleScene(mindar) {
-                        const { renderer, scene, camera } = mindar;
-                        const anchor = mindar.addAnchor(0);
-
-                        anchor.onTargetFound = () => {
-                            updateMarkerStatus(1, '✅ знайдено!', 'found');
-                            status.textContent = '🎯 Маркер знайдено!';
-                        };
-                        anchor.onTargetLost = () => {
-                            updateMarkerStatus(1, '❌ втрачено', 'lost');
-                            status.textContent = '👀 Шукаю маркер...';
-                        };
-
-                        const THREE = window.MINDAR.IMAGE.THREE;
+                    function addMarker1Model(anchor) {
                         const loader = new THREE.TextureLoader();
 
-                        // Куб
                         const cube = new THREE.Mesh(
                             new THREE.BoxGeometry(0.4, 0.4, 0.4),
                             new THREE.MeshBasicMaterial({
-                                map: loader.load('avatar.jpg')
+                                map: loader.load('avatar.jpg',
+                                    () => console.log('✅ Текстура 1 завантажена'),
+                                    undefined,
+                                    () => console.log('❌ Помилка текстури 1')
+                                )
                             })
                         );
                         cube.position.set(0, 0.2, 0);
+                        cube.userData.isCube = true;
                         anchor.group.add(cube);
 
-                        // Сфера
+                        const ring = new THREE.Mesh(
+                            new THREE.TorusGeometry(0.3, 0.04, 16, 32),
+                            new THREE.MeshBasicMaterial({
+                                color: 0x6c5ce7,
+                                transparent: true,
+                                opacity: 0.3,
+                            })
+                        );
+                        ring.rotation.x = Math.PI / 2;
+                        ring.position.set(0, 0.2, 0);
+                        anchor.group.add(ring);
+
+                        // Зберігаємо для анімації
+                        anchor.userData.cube = cube;
+                        anchor.userData.ring = ring;
+
+                        console.log('✅ Модель для маркера 1 додано');
+                    }
+
+                    // ============================================================
+                    // МОДЕЛЬ ДЛЯ МАРКЕРА 2
+                    // ============================================================
+                    function addMarker2Model(anchor) {
+                        const loader = new THREE.TextureLoader();
+
                         const sphere = new THREE.Mesh(
                             new THREE.SphereGeometry(0.25, 32, 32),
                             new THREE.MeshBasicMaterial({
-                                color: 0xe84393
+                                map: loader.load('https://picsum.photos/seed/99/512/512',
+                                    () => console.log('✅ Текстура 2 завантажена'),
+                                    undefined,
+                                    () => console.log('❌ Помилка текстури 2')
+                                )
                             })
                         );
-                        sphere.position.set(0.5, 0.2, 0);
+                        sphere.position.set(0, 0.25, 0);
+                        sphere.userData.isSphere = true;
                         anchor.group.add(sphere);
 
-                        // Тороїд
-                        const torus = new THREE.Mesh(
-                            new THREE.TorusGeometry(0.2, 0.06, 16, 32),
+                        const ring = new THREE.Mesh(
+                            new THREE.TorusGeometry(0.3, 0.04, 16, 32),
                             new THREE.MeshBasicMaterial({
-                                color: 0x6c5ce7
+                                color: 0xe84393,
+                                transparent: true,
+                                opacity: 0.3,
                             })
                         );
-                        torus.position.set(-0.5, 0.2, 0);
-                        anchor.group.add(torus);
+                        ring.rotation.x = Math.PI / 2;
+                        ring.position.set(0, 0.25, 0);
+                        anchor.group.add(ring);
 
-                        startBtn.addEventListener('click', async () => {
-                            if (started) return;
-                            startBtn.classList.add('hidden');
-                            status.textContent = '📷 Запуск камери...';
+                        // Зберігаємо для анімації
+                        anchor.userData.sphere = sphere;
+                        anchor.userData.ring = ring;
 
-                            try {
-                                await mindar.start();
-                                started = true;
-                                status.textContent = '✅ Шукайте маркер 🔍';
-                                status.style.color = '#2ed573';
-                            } catch (err) {
-                                status.textContent = '❌ ' + err.message;
-                                status.style.color = '#ff4757';
-                                startBtn.classList.remove('hidden');
-                            }
-                        });
+                        console.log('✅ Модель для маркера 2 додано');
+                    }
 
-                        const clock = new THREE.Clock();
-                        renderer.setAnimationLoop(() => {
-                            const delta = clock.getDelta();
-                            const time = clock.getElapsedTime();
+                    // Додаємо модель для маркера 1
+                    addMarker1Model(anchor1);
 
+                    // ============================================================
+                    // ЗАПУСК КАМЕРИ
+                    // ============================================================
+                    startBtn.addEventListener('click', async () => {
+                        if (started) return;
+                        startBtn.classList.add('hidden');
+                        status.textContent = '📷 Запуск камери...';
+
+                        try {
+                            // Перевіряємо доступ до камери
+                            const stream = await navigator.mediaDevices.getUserMedia({
+                                video: {
+                                    facingMode: 'environment',
+                                    width: { ideal: 640 },
+                                    height: { ideal: 480 }
+                                }
+                            });
+                            stream.getTracks().forEach(t => t.stop());
+
+                            await mindar.start();
+                            started = true;
+                            status.textContent = '✅ Шукайте маркер 1 та 2 🔍';
+                            status.style.color = '#2ed573';
+                            console.log('✅ MindAR запущено');
+                        } catch (err) {
+                            status.textContent = '❌ Помилка: ' + err.message;
+                            status.style.color = '#ff4757';
+                            startBtn.classList.remove('hidden');
+                            console.error('Помилка:', err);
+                        }
+                    });
+
+                    // ============================================================
+                    // АНІМАЦІЯ
+                    // ============================================================
+                    const clock = new THREE.Clock();
+
+                    renderer.setAnimationLoop(() => {
+                        const delta = clock.getDelta();
+                        const time = clock.getElapsedTime();
+
+                        // Анімація для маркера 1
+                        if (anchor1.userData.cube) {
+                            const cube = anchor1.userData.cube;
                             cube.rotation.x += delta * 0.8;
                             cube.rotation.y += delta * 1.2;
                             cube.position.y = 0.2 + Math.sin(time * 1.5) * 0.05;
+                        }
+                        if (anchor1.userData.ring) {
+                            anchor1.userData.ring.rotation.z += delta * 0.5;
+                        }
 
-                            sphere.rotation.x += delta * 0.5;
-                            sphere.rotation.z += delta * 0.3;
+                        // Анімація для маркера 2
+                        if (anchor2 && anchor2.userData.sphere) {
+                            const sphere = anchor2.userData.sphere;
                             const s = 1 + 0.15 * Math.sin(time * 2);
                             sphere.scale.set(s, s, s);
+                            sphere.rotation.x += delta * 0.6;
+                            sphere.rotation.y += delta * 0.9;
+                        }
+                        if (anchor2 && anchor2.userData.ring) {
+                            anchor2.userData.ring.rotation.z -= delta * 0.7;
+                        }
 
-                            torus.rotation.y += delta * 1.0;
-                            torus.rotation.x = Math.PI / 2 + Math.sin(time * 0.7) * 0.2;
+                        renderer.render(scene, camera);
+                    });
 
-                            renderer.render(scene, camera);
-                        });
+                    status.textContent = '🖱️ Натисніть кнопку';
+                    startBtn.classList.remove('hidden');
 
-                        status.textContent = '🖱️ Натисніть кнопку';
-                        startBtn.classList.remove('hidden');
-                    }
+                    // Автозапуск через 3 секунди
+                    setTimeout(() => {
+                        if (!started) {
+                            startBtn.click();
+                        }
+                    }, 3000);
 
                 } catch (err) {
                     status.textContent = '❌ ' + err.message;
+                    status.style.color = '#ff4757';
                     console.error(err);
                 }
             }
